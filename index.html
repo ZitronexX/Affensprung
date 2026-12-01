@@ -55,6 +55,19 @@ li.me{color:var(--banana)}
 #throw{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--banana);color:#2b1c00;font-size:17px;padding:12px 30px;border-radius:99px;touch-action:none;white-space:nowrap}
 #item{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#7fdcff;color:#06283a;font-size:16px;padding:11px 24px;border-radius:99px;touch-action:none;white-space:nowrap}
 #item.up{bottom:68px}
+.menuRow{display:flex;gap:8px;justify-content:center;align-items:stretch;margin-top:10px}
+.menuRow .second{margin-top:0}
+#shopBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 10px;border-radius:16px;font-size:11px}
+#shopBtn svg{display:block}
+#shopBal{font-weight:800;color:var(--banana);margin:4px 0 0}
+.item{display:flex;align-items:center;gap:10px;margin-top:12px;text-align:left}
+.item canvas{width:48px;height:56px;flex:none}
+.item .info{flex:1;min-width:0;white-space:nowrap}
+.item .second{margin:0;padding:8px 12px;font-size:13px;flex:none}
+.item .second:disabled{opacity:.55;cursor:default}
+#chars small{display:block;font-size:11px;color:var(--banana);min-height:13px}
+#chars button.locked canvas{filter:grayscale(1) brightness(.55)}
+#chars button.locked{border-color:#ffffff22}
 </style>
 
 <style>html{box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#0d1f17}#game{-webkit-touch-callout:none}</style>
@@ -82,7 +95,10 @@ li.me{color:var(--banana)}
         </div>
         <p class="small" id="who" hidden></p>
         <button id="go" type="button">Los geht's</button><br>
-        <button id="open" class="second" type="button">Bestenliste &amp; Freunde</button>
+        <div class="menuRow" id="menuRow">
+          <button id="open" class="second" type="button">Bestenliste &amp; Freunde</button>
+          <button id="shopBtn" class="second" type="button" aria-label="Shop: Marktstand" title="Shop" hidden><svg viewBox="0 0 48 44" width="40" height="36" aria-hidden="true"><rect x="6" y="18" width="2.6" height="22" fill="#7a4a25"/><rect x="39.4" y="18" width="2.6" height="22" fill="#7a4a25"/><path d="M9.0 5H14.0L10.7 18H4.0Z" fill="#e8453c"/><path d="M14.0 5H19.0L17.3 18H10.7Z" fill="#ffffff"/><path d="M19.0 5H24.0L24.0 18H17.3Z" fill="#e8453c"/><path d="M24.0 5H29.0L30.7 18H24.0Z" fill="#ffffff"/><path d="M29.0 5H34.0L37.3 18H30.7Z" fill="#e8453c"/><path d="M34.0 5H39.0L44.0 18H37.3Z" fill="#ffffff"/><circle cx="7.3" cy="18" r="3.3" fill="#e8453c"/><circle cx="14.0" cy="18" r="3.3" fill="#ffffff"/><circle cx="20.7" cy="18" r="3.3" fill="#e8453c"/><circle cx="27.3" cy="18" r="3.3" fill="#ffffff"/><circle cx="34.0" cy="18" r="3.3" fill="#e8453c"/><circle cx="40.7" cy="18" r="3.3" fill="#ffffff"/><rect x="4" y="31" width="40" height="10" rx="2" fill="#a8693a"/><rect x="4" y="31" width="40" height="3.5" rx="1.5" fill="#c98a52"/><path d="M14 27C18 33 31 33 35 23C30 29 19 29 14 27Z" fill="#ffd23f" stroke="#8a6200" stroke-width="1.2" stroke-linejoin="round"/></svg><span>Shop</span></button>
+        </div>
       </div>
       <div class="card" id="editor" hidden>
         <p>Schieb dein Gesicht in den Kreis.</p>
@@ -124,6 +140,15 @@ li.me{color:var(--banana)}
         </div>
         <p class="small" id="msg" role="status"></p>
         <button id="back" class="second" type="button">Zurück</button>
+      </div>
+      <div class="card" id="shop" hidden>
+        <h1>Marktstand</h1>
+        <p id="shopBal"></p>
+        <p class="small" id="shopGuest" hidden></p>
+        <button id="toAcct" class="second" type="button" hidden>Zum Konto</button>
+        <div id="shopList"></div>
+        <p class="small" id="smsg" role="status"></p>
+        <button id="shopBack" class="second" type="button">Zurück</button>
       </div>
     </div>
   </div>
@@ -209,7 +234,7 @@ async function token(){
   return sess.access_token;
 }
 const rpc=async(fn,args)=>api('/rest/v1/rpc/'+fn,{method:'POST',body:JSON.stringify(args)},await token());
-const myRow=async()=>(await api('/rest/v1/players?select=name,best,bananas,hero&id=eq.'+sess.uid,{},await token()))[0];
+const myRow=async()=>(await api('/rest/v1/players?select=name,best,bananas,spent,unlocked,hero&id=eq.'+sess.uid,{},await token()))[0];
 
 function authError(e){
   const c=(e.code||'')+' '+(e.message||'');
@@ -235,7 +260,7 @@ async function afterLogin(fresh){
   }
   me=row;
   if(fresh){pending.score=Math.max(pending.score,best);savePending()}   // lokaler Spielstand wandert ins neue Konto
-  else if(me.hero&&CHARS[me.hero]){hero=me.hero;save('affensprung-char',hero);drawChoices()}
+  else if(me.hero&&CHARS[me.hero]&&canUse(me.hero)){hero=me.hero;save('affensprung-char',hero);drawChoices()}
   myName=me.name;save('affensprung-name',myName);
   best=Math.max(me.best,pending.score);try{localStorage.setItem('affensprung-best',best)}catch(e){}
   uiAccount();
@@ -269,10 +294,13 @@ function uiAccount(){
   const on=!!sess;
   $('acct').hidden=false;$('nameBox').hidden=true;$('friendBox').hidden=true;
   $('loggedOut').hidden=on;$('loggedIn').hidden=!on;
-  if(on) $('meInfo').textContent='Angemeldet als '+(me?me.name:(sess.name||sess.email))+(me?` · ${me.bananas} Bananen gesamt`:' (offline)');
+  if(on) $('meInfo').textContent='Angemeldet als '+(me?me.name:(sess.name||sess.email))+(me?` · ${balance()} Bananen (${me.bananas} gesammelt)`:' (offline)');
   const w=$('who');w.hidden=false;
-  w.textContent=on?(me?`${me.name}: ${me.bananas} Bananen gesamt`:'Angemeldet'):'Nicht angemeldet: Fortschritt nur auf diesem Gerät';
+  w.textContent=on?(me?`${me.name}: ${balance()} Bananen`:'Angemeldet'):'Nicht angemeldet: Fortschritt nur auf diesem Gerät';
   $('open').textContent='Bestenliste & Konto';
+  $('shopBtn').hidden=false;
+  fixHero();drawChoices();
+  if(!$('shop').hidden) drawShop();
 }
 async function authGo(signup){
   if(!ONLINE) return;
@@ -516,7 +544,7 @@ function direction(){
   return (r?1:0)-(l?1:0);
 }
 addEventListener('keydown',e=>{
-  if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)||!document.getElementById('board').hidden||!document.getElementById('editor').hidden) return;
+  if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)||!document.getElementById('board').hidden||!document.getElementById('editor').hidden||!document.getElementById('shop').hidden) return;
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if(e.repeat) return;
@@ -539,11 +567,11 @@ function show(title,text,button,help){
   $('title').textContent=title;$('text').textContent=text;$('go').textContent=button;
   $('help').hidden=!help;$('screen').hidden=false;$('pau').hidden=true;
   $('chars').hidden=mode==='pause';if(mode==='pause')$('photoRow').hidden=true;else drawChoices();
-  $('open').hidden=mode==='pause';
+  $('menuRow').hidden=mode==='pause';
 }
 function play(){
   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
-  if(mode!=='pause') newGame();
+  if(mode!=='pause'){fixHero();newGame()}
   mode='play';$('screen').hidden=true;$('pau').hidden=false;
   document.activeElement&&document.activeElement.blur();
 }
@@ -1085,21 +1113,84 @@ function render(){
   if(S.flash>0){ctx.globalAlpha=Math.min(1,S.flash);label('STUFE '+S.level+'!',W/2,200,32,'#ffd23f','center');ctx.globalAlpha=1}
 }
 
+/* ---------- Shop: Figuren freischalten ---------- */
+const FREE=['affe','pferd','frosch'];                    // alle anderen Figuren muessen gekauft werden
+const SHOP=[{id:'troll',name:'Troll',price:100}];          // weitere Waren hier ergaenzen (Preis auch im SQL eintragen)
+const owned=id=>!!(me&&Array.isArray(me.unlocked)&&me.unlocked.includes(id));
+const canUse=id=>!ONLINE||FREE.includes(id)||owned(id)||(!!sess&&!me&&id===hero);   // eingeloggt, aber noch nicht geladen: Auswahl behalten
+const balance=()=>me?Math.max(0,me.bananas-(me.spent||0)):0;
+function fixHero(){if(!canUse(hero)){hero='affe';save('affensprung-char',hero)}}
+function drawCharOn(c,id){
+  const main=ctx;ctx=c.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);
+  ctx.setTransform(1.5,0,0,1.5,48,109);CHARS[id][1](true,0);ctx=main;
+}
 function drawChoices(){
   for(const b of $('chars').children){
-    const c=b.firstChild,main=ctx;ctx=c.getContext('2d');
-    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);
-    ctx.setTransform(1.5,0,0,1.5,48,109);CHARS[b.dataset.id][1](true,0);ctx=main;
-    b.setAttribute('aria-pressed',b.dataset.id===hero);
+    const id=b.dataset.id,ok=canUse(id);
+    drawCharOn(b.firstChild,id);
+    b.classList.toggle('locked',!ok);
+    b.lastChild.textContent=ok?'':((SHOP.find(x=>x.id===id)||{}).price||'?')+' Bananen';
+    b.setAttribute('aria-pressed',ok&&id===hero);
   }
   $('photoRow').hidden=hero!=='troll';$('unpick').hidden=!photo;
 }
 for(const [id,[name]] of Object.entries(CHARS)){
-  const b=document.createElement('button'),c=document.createElement('canvas');
-  b.type='button';b.dataset.id=id;c.width=96;c.height=112;b.append(c,name);
-  b.onclick=()=>{hero=id;save('affensprung-char',id);drawChoices();b.blur()};
+  const b=document.createElement('button'),c=document.createElement('canvas'),tag=document.createElement('small');
+  b.type='button';b.dataset.id=id;c.width=96;c.height=112;b.append(c,name,tag);
+  b.onclick=()=>{
+    if(!canUse(id)){shopOpen(true);b.blur();return}      // gesperrt: zum Marktstand
+    hero=id;save('affensprung-char',id);drawChoices();b.blur();
+  };
   $('chars').append(b);
 }
+function shopOpen(open){
+  $('shop').hidden=!open;$('main').hidden=open;
+  if(open){$('board').hidden=true;$('smsg').textContent='';drawShop();if(sess) flushPending().then(drawShop)}
+}
+function drawShop(){
+  const guest=!sess,off=!!sess&&!me;
+  $('shopGuest').hidden=!(guest||off);
+  $('shopGuest').textContent=guest?'Melde dich an, damit deine Bananen gespeichert werden und du einkaufen kannst.':'Keine Verbindung. Versuch es später nochmal.';
+  $('toAcct').hidden=!guest;
+  $('shopBal').hidden=guest||off;$('shopBal').textContent='Deine Bananen: '+balance();
+  $('shopList').replaceChildren(...SHOP.map(it=>{
+    const row=document.createElement('div'),cv=document.createElement('canvas'),info=document.createElement('div'),
+      n=document.createElement('strong'),pr=document.createElement('span'),btn=document.createElement('button');
+    row.className='item';cv.width=96;cv.height=112;drawCharOn(cv,it.id);
+    info.className='info';n.textContent=it.name+'-Skin';pr.className='small';pr.textContent=it.price+' Bananen';
+    info.append(n,document.createElement('br'),pr);
+    btn.type='button';btn.className='second';
+    const own=owned(it.id),bal=balance();
+    btn.disabled=guest||off||own||bal<it.price;
+    btn.textContent=own?'Im Besitz':(bal<it.price&&!guest&&!off?`${it.price-bal} fehlen`:'Kaufen');
+    btn.onclick=()=>buy(it);
+    row.append(cv,info,btn);return row;
+  }));
+}
+function shopError(e){
+  const c=(e.code||'')+' '+(e.message||'');
+  if(e instanceof TypeError) return 'Keine Verbindung. Bist du online?';
+  if(/not enough/i.test(c)) return 'Nicht genug Bananen.';
+  if(/already owned/i.test(c)) return 'Das hast du schon.';
+  return 'Das hat nicht geklappt: '+e.message;
+}
+async function buy(it){
+  for(const b of $('shopList').querySelectorAll('button')) b.disabled=true;
+  $('smsg').textContent='Einen Moment …';
+  try{
+    await flushPending();                                // erst alle gesammelten Bananen senden
+    me=await rpc('buy_item',{p_item:it.id});
+    hero=it.id;save('affensprung-char',hero);
+    $('smsg').textContent=it.name+' ist freigeschaltet und ausgewählt!';
+    beep(500,1400,.3,'square',.07);
+    uiAccount();
+  }catch(e){$('smsg').textContent=shopError(e)}
+  drawShop();drawChoices();
+}
+$('shopBtn').onclick=()=>shopOpen(true);
+$('shopBack').onclick=()=>shopOpen(false);
+$('toAcct').onclick=()=>{shopOpen(false);boardOpen(true)};
 function loadImage(src,done){const i=new Image();i.onload=()=>{done(i);drawChoices()};i.src=src}
 loadImage('gesicht.png',i=>filePhoto=i);            // optionale Datei neben der Seite
 const stored=load('affensprung-face',null);
