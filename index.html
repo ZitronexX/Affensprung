@@ -52,6 +52,7 @@ li.me{color:var(--banana)}
 #main h1{font-size:26px;margin-bottom:4px}
 #main p{margin:4px 0}
 #go{margin-top:10px}
+#throw{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--banana);color:#2b1c00;font-size:17px;padding:12px 30px;border-radius:99px;touch-action:none;white-space:nowrap}
 </style>
 
 <style>html{box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#0d1f17}#game{-webkit-touch-callout:none}</style>
@@ -64,11 +65,12 @@ li.me{color:var(--banana)}
       <button class="icon" id="snd" type="button">Ton an</button>
       <button class="icon" id="pau" type="button" hidden>Pause</button>
     </div>
+    <button id="throw" type="button" hidden>Werfen</button>
     <div id="screen">
       <div class="card" id="main">
         <h1 id="title">Affensprung</h1>
         <p id="text">Klettere so hoch du kannst und sammle Bananen.</p>
-        <p class="small" id="help">PC: Pfeiltasten oder A / D<br>Handy: links oder rechts gedrückt halten<br>Deine Figur springt von selbst.</p>
+        <p class="small" id="help">PC: Pfeiltasten oder A / D<br>Handy: links oder rechts gedrückt halten<br>Deine Figur springt von selbst.<br>Stufe 10: Boss! Werfen: Knopf oder Leertaste</p>
         <div id="chars" role="group" aria-label="Figur wählen"></div>
         <div id="photoRow" hidden>
           <button id="pick" class="link" type="button">Eigenes Foto wählen</button>
@@ -142,11 +144,14 @@ function newGame(){
      p:{x:200,y:560,vx:0,vy:JUMP,face:1,squash:0},
      plats:[{x:200,y:580,w:140,type:'solid',amp:0}],items:[],foes:[],parts:[],
      lastX:200,lastY:580,lastAmp:0,nextFoe:250};
+  Object.assign(S,{boss:null,bossDone:false,stings:[],thrown:[],ammo:0,lives:3,hurt:0,bonus:0,msg:'',msgT:0});
+  if(TEST){S.startY=560+(BOSS_M-30)*10;S.level=9;S.nextFoe=BOSS_M+999}
   generate();
 }
 
 function generate(){
-  while(S.lastY>S.cam-200){
+  while(!S.boss&&S.lastY>S.cam-200){
+    if(!S.bossDone&&heightAt(S.lastY)>=BOSS_M) break;   // ab hier wartet der Boss
     const m=heightAt(S.lastY), d=Math.min(1,m/1200);     // 0 = leicht, 1 = schwer
     const extra=1+Math.min(.6,Math.max(0,m-1200)/3000);  // danach noch schneller
     const w=lerp(92,52,d);
@@ -177,6 +182,105 @@ function generate(){
   }
 }
 
+/* ---------- Boss: Riesenwespe auf Stufe 10 ---------- */
+const BOSS_M=1350, BOSS_HP=10, STUCK_TIME=5, FLY=390;
+const TEST=/[?&]boss/.test(location.search);        // Link mit ?boss: Start kurz vor dem Boss
+const wrapDx=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,W-d)};
+const shotPause=()=>rnd(3,5);
+
+function startBoss(){
+  const floor=S.p.y+40;
+  S.plats=[{x:W/2,y:floor,baseY:floor,w:W,type:'arena',amp:0}];
+  S.items=[];S.foes=[];
+  S.boss={floor,hp:BOSS_HP,x:W/2,y:floor-720,state:'enter',t:0,shots:0,total:0,next:shotPause(),tx:W/2,hit:0};
+  S.msg='BOSS: RIESENWESPE!';S.msgT=2;beep(110,55,.9,'sawtooth',.09);
+}
+function setState(b,state){b.state=state;b.t=0;b.fromX=b.x;b.fromY=b.y}
+function hurtPlayer(){
+  if(S.hurt>0) return;
+  S.lives--;S.hurt=1.2;burst(S.p.x,S.p.y-20,'#ff6b6b',16);beep(220,70,.3,'sawtooth',.08);
+  if(S.lives<=0) gameOver();
+}
+function hitBoss(){
+  const b=S.boss;if(!b||b.state==='dead') return;
+  b.hp--;b.hit=.3;burst(b.x,b.y,'#fff3b0',18);beep(600,140,.2,'square',.07);
+  if(b.hp<=0){setState(b,'dead');S.stings=[];S.thrown=[];S.ammo=0;beep(400,40,1.2,'sawtooth',.09)}
+  else if(b.state==='stuck') setState(b,'rise');        // nur ein Treffer pro Feststecken
+}
+function throwSting(){
+  const b=S.boss;
+  if(mode!=='play'||!b||b.state==='dead'||S.ammo<1) return;
+  S.ammo--;S.thrown.push({x:S.p.x,y:S.p.y-30,a:-Math.PI/2});beep(500,900,.12,'triangle',.07);
+}
+function updateBoss(dt,oldFeet){
+  const b=S.boss,p=S.p,floor=b.floor;
+  b.t+=dt;b.hit=Math.max(0,b.hit-dt);
+  const sway=W/2+Math.sin(S.t*.9)*130;
+  const touching=()=>wrapDx(p.x,b.x)<42&&Math.abs(p.y-25-b.y)<62;
+
+  if(b.state==='enter'){
+    const k=Math.min(1,b.t/1.5);b.x=lerp(W/2,sway,k);b.y=lerp(floor-720,floor-FLY,k);
+    if(k>=1) setState(b,'shoot');
+  }else if(b.state==='shoot'){
+    b.x+=(sway-b.x)*Math.min(1,dt*3);b.y=floor-FLY+Math.sin(S.t*3)*8;
+    if(b.shots<5){
+      b.next-=dt;
+      if(b.next<=0){
+        b.shots++;b.total++;b.next=shotPause();
+        const sx=b.x,sy=b.y+45,a=Math.atan2(floor-sy,p.x-sx);
+        S.stings.push({x:sx,y:sy,vx:Math.cos(a)*370,vy:Math.sin(a)*370,a,sticky:b.total%4===0,stuck:false});
+        if(b.shots===5) b.t=0;
+        beep(900,250,.18,'sawtooth',.05);
+      }
+    }else if(b.t>1.5) setState(b,'warn');
+  }else if(b.state==='warn'){
+    if(b.t<.75) b.tx=Math.min(W-50,Math.max(50,p.x));   // danach steht das Ziel fest
+    b.x+=(b.tx-b.x)*Math.min(1,dt*7);b.y=floor-FLY+Math.sin(S.t*45)*4;
+    if(b.t>1.15){setState(b,'dive');beep(800,100,.4,'sawtooth',.07)}
+  }else if(b.state==='dive'){
+    const k=Math.min(1,b.t/.45);b.x=lerp(b.fromX,b.tx,k);b.y=lerp(b.fromY,floor-52,k*k);
+    if(touching()){hurtPlayer();setState(b,'rise')}
+    else if(k>=1){setState(b,'stuck');burst(b.x,floor,'#a98b63',20);beep(120,50,.3,'triangle',.1)}
+  }else if(b.state==='stuck'){
+    const top=b.y-55;
+    if(p.vy>0&&wrapDx(p.x,b.x)<48&&oldFeet<=top+6&&p.y>=top){p.y=top;p.vy=JUMP;p.squash=1;hitBoss()}
+    if(b.state==='stuck'&&b.t>=STUCK_TIME) setState(b,'rise');
+  }else if(b.state==='rise'){
+    const k=Math.min(1,b.t/1.1);b.x=lerp(b.fromX,sway,k);b.y=lerp(b.fromY,floor-FLY,k);
+    if(k>=1){setState(b,'shoot');b.shots=0;b.next=shotPause()}
+  }else if(b.state==='dead'){
+    b.y=Math.min(floor-30,b.y+320*dt);
+    if(Math.random()<dt*14) burst(b.x+rnd(-40,40),b.y+rnd(-40,40),'#ffb000',6);
+    if(b.t>1.8){
+      S.boss=null;S.bossDone=true;S.bonus+=500;S.msg='BOSS BESIEGT! +500';S.msgT=2.5;
+      S.lastY=floor;S.lastAmp=0;S.nextFoe=heightAt(floor)+150;beep(500,1400,.5,'square',.07);
+    }
+  }
+  if(mode!=='play') return;
+
+  for(const q of S.stings){
+    if(q.stuck){
+      if(wrapDx(p.x,q.x)<30&&p.y>floor-60){q.gone=true;S.ammo++;beep(700,1100,.1)}
+      continue;
+    }
+    q.x+=q.vx*dt;q.y+=q.vy*dt;
+    if(!q.harmless&&wrapDx(p.x,q.x)<18&&q.y>p.y-52&&q.y<p.y){
+      hurtPlayer();
+      if(q.sticky) q.harmless=true; else q.gone=true;
+    }
+    if(q.y>=floor){
+      if(q.sticky){q.stuck=true;q.y=floor;q.x=Math.min(W-20,Math.max(20,q.x))}else{q.gone=true;burst(q.x,floor,'#a98b63',5)}
+    }
+  }
+  S.stings=S.stings.filter(q=>!q.gone);
+  for(const q of S.thrown){
+    if(!S.boss) break;
+    const dx=b.x-q.x,dy=b.y-q.y,d=Math.hypot(dx,dy);q.a=Math.atan2(dy,dx);
+    if(d<40){q.gone=true;hitBoss()}else{q.x+=dx/d*750*dt;q.y+=dy/d*750*dt}
+  }
+  S.thrown=S.thrown.filter(q=>!q.gone);
+}
+
 /* ---------- Ton ---------- */
 function beep(f1,f2,dur,type='square',vol=.05){
   if(muted||!audio) return;
@@ -203,6 +307,7 @@ addEventListener('keydown',e=>{
   if(e.repeat) return;
   if(e.code==='KeyP'||e.code==='Escape') togglePause();
   else if((e.code==='Space'||e.code==='Enter') && mode!=='play'){ e.preventDefault(); play(); }
+  else if(mode==='play'&&['Space','ArrowUp','KeyW'].includes(e.code)) throwSting();
 });
 addEventListener('keyup',e=>keys.delete(e.code));
 const side=e=>{const b=box.getBoundingClientRect();return e.clientX<b.left+b.width/2?-1:1};
@@ -230,11 +335,11 @@ function togglePause(){
 }
 function gameOver(){
   mode='over';
-  const m=meters(),score=m+S.bananas*10,record=score>best;
+  const m=meters(),score=m+S.bananas*10+S.bonus,record=!TEST&&score>best;
   if(record){best=score;try{localStorage.setItem('affensprung-best',best)}catch(e){}}
   beep(300,60,.6,'sawtooth',.06);
-  show(record?'Neuer Rekord!':'Abgestürzt!',
-    `${m} m geklettert, ${S.bananas} Bananen. Punkte: ${score}. Bestwert: ${best}.`,'Nochmal',false);
+  show(record?'Neuer Rekord!':S.boss?'Erwischt!':'Abgestürzt!',
+    `${m} m geklettert, ${S.bananas} Bananen. Punkte: ${score}. Bestwert: ${best}.${TEST?' Boss-Test: zählt nicht als Rekord.':''}`,'Nochmal',false);
 }
 function drawBoard(){
   const rows=[{name:(myName||'Du')+' (du)',score:best,me:true},...friends].sort((a,b)=>b.score-a.score);
@@ -270,6 +375,7 @@ $('add').onclick=()=>{
 $('code').onkeydown=e=>{if(e.key==='Enter')$('add').click()};
 $('go').onclick=play;
 $('pau').onclick=togglePause;
+$('throw').onpointerdown=e=>{e.preventDefault();throwSting()};
 $('snd').onclick=e=>{muted=!muted;e.target.textContent=muted?'Ton aus':'Ton an';e.target.blur()};
 
 /* ---------- Update ---------- */
@@ -308,18 +414,22 @@ function update(dt){
       else{burst(p.x,p.y-20,'#ff6b6b',16);return gameOver()}
     }
   }
+  S.hurt=Math.max(0,S.hurt-dt);S.msgT=Math.max(0,S.msgT-dt);
+  if(S.boss){updateBoss(dt,oldFeet);if(mode!=='play') return}
   for(const q of S.parts){q.life-=dt;q.vy+=500*dt;q.x+=q.vx*dt;q.y+=q.vy*dt}
   S.parts=S.parts.filter(q=>q.life>0);
 
   S.minY=Math.min(S.minY,p.y);
-  S.cam=Math.min(S.cam,p.y-H*.45);
+  if(S.boss) S.cam+=(S.boss.floor-570-S.cam)*Math.min(1,dt*4);   // Kamera auf die Arena
+  else S.cam=Math.min(S.cam,p.y-H*.45);
   const lv=1+Math.floor(meters()/150);
   if(lv>S.level){S.level=lv;S.flash=1.6;beep(500,1000,.25)}
+  if(!S.boss&&!S.bossDone&&meters()>=BOSS_M&&p.vy>=0){startBoss();S.flash=0}
   generate();
   const low=S.cam+H+80;
   S.plats=S.plats.filter(q=>q.y<low);
   S.foes=S.foes.filter(f=>f.y<low);
-  if(p.y-S.cam>H+60) gameOver();
+  if(!S.boss&&p.y-S.cam>H+60) gameOver();
 }
 
 /* ---------- Zeichnen ---------- */
@@ -361,6 +471,12 @@ function background(){
 
 function platform(q){
   const y=q.y-S.cam,x=q.x-q.w/2;
+  if(q.type==='arena'){
+    ctx.fillStyle='#6b4a26';ctx.fillRect(0,y,W,Math.max(90,H-y));
+    ctx.fillStyle='#5fc45a';ctx.fillRect(0,y,W,9);
+    for(let i=0;i<14;i++)oval((i*97)%W,y+24+(i*31)%48,6,4,'#00000030');
+    return;
+  }
   const col={solid:['#8a5a2e','#5fc45a'],side:['#9a6a2f','#ffd23f'],updown:['#6f5a8c','#5fe0e0'],rotten:['#7d6a55','#b49b78']}[q.type];
   ctx.fillStyle=col[0];ctx.beginPath();ctx.roundRect(x,y,q.w,15,7);ctx.fill();
   ctx.fillStyle=col[1];ctx.beginPath();ctx.roundRect(x,y,q.w,6,3);ctx.fill();
@@ -378,16 +494,54 @@ function banana(x,y){
   ctx.fillStyle='#5a3d00';ctx.fillRect(12,-10,4,4);ctx.restore();
 }
 
-function wasp(f){
-  const y=f.y-S.cam+(f.dead?0:Math.sin(S.t*8+f.x*.05)*2),s=f.v<0?-1:1;
-  ctx.save();ctx.translate(f.x,y);ctx.scale(s,f.dead?-1:1);
+function waspBody(){
   const flap=Math.sin(S.t*40)*4;
   oval(-4,-13+flap*.5,7,11,'#ffffffb0',-.5);oval(6,-13-flap*.5,6,10,'#ffffff90',.4);
   oval(-3,0,15,11,'#ffb000');
   ctx.fillStyle='#231a05';ctx.fillRect(-9,-10,4,20);ctx.fillRect(0,-10,4,20);
   ctx.beginPath();ctx.moveTo(-17,-3);ctx.lineTo(-25,0);ctx.lineTo(-17,3);ctx.fill();
   oval(13,-2,8,8,'#231a05');oval(16,-4,3,3,'#fff');oval(17,-4,1.5,1.5,'#c00');
+}
+function wasp(f){
+  const y=f.y-S.cam+(f.dead?0:Math.sin(S.t*8+f.x*.05)*2),s=f.v<0?-1:1;
+  ctx.save();ctx.translate(f.x,y);ctx.scale(s,f.dead?-1:1);waspBody();ctx.restore();
+}
+function sting(x,y,a,glow){
+  ctx.save();ctx.translate(x,y);ctx.rotate(a);
+  if(glow) oval(-14,0,24+Math.sin(S.t*8)*3,13,'#fff27a70');
+  ctx.fillStyle='#231a05';ctx.strokeStyle='#ffd23f';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(-28,-7);ctx.lineTo(-23,0);ctx.lineTo(-28,7);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.restore();
+}
+function drawBoss(){
+  const b=S.boss,floor=b.floor-S.cam,x=b.x,y=b.y-S.cam;
+  if(b.state==='warn'){
+    oval(b.tx,floor+2,42,9,Math.sin(S.t*20)>0?'#ff3b30':'#ff3b3070');
+    label('!',b.tx,floor-14,30,'#ff5a4f','center');
+  }
+  ctx.save();ctx.translate(x,y);
+  if(b.state==='dive'||b.state==='stuck') ctx.rotate(-Math.PI/2);      // Stachel nach unten
+  else if(b.state==='dead') ctx.rotate(b.t*7);
+  else if(S.p.x<b.x) ctx.scale(-1,1);
+  ctx.scale(2.6,2.6);
+  if(b.hit>0&&Math.sin(S.t*60)>0) ctx.globalAlpha=.35;
+  waspBody();
+  line('#ff3b30',1.5,[10,-10,19,-7]);                                  // böser Blick
+  ctx.fillStyle='#ffd23f';ctx.beginPath();                             // Krone
+  [[6,-9],[5,-18],[9,-14],[12,-20],[15,-14],[19,-17],[18,-9]].forEach(([i,j],n)=>n?ctx.lineTo(i,j):ctx.moveTo(i,j));ctx.fill();
+  ctx.restore();
+  if(b.state==='shoot'&&b.shots<5&&b.next<.5) oval(x,y+45,7+Math.sin(S.t*30)*3,7,'#ff3b30');
+  if(b.state==='stuck'){
+    oval(x,floor+3,34,7,'#6b4a26');
+    label('Spring drauf! '+Math.ceil(STUCK_TIME-b.t),Math.min(300,Math.max(100,x)),floor-200,16,'#fff','center');
+  }
+}
+function drawBossHud(){
+  const b=S.boss;
+  label('RIESENWESPE',W/2+20,98,12,'#fff','center');
+  for(let i=0;i<BOSS_HP;i++){ctx.fillStyle=i<b.hp?'#ff4d3d':'#00000070';ctx.fillRect(112+i*22,104,19,10)}
+  for(let i=0;i<3;i++){const x=22+i*24,y=104,c=i<S.lives?'#ff4d6d':'#00000070';
+    oval(x-4,y,6,6,c);oval(x+4,y,6,6,c);ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x-9.5,y+2);ctx.lineTo(x,y+12);ctx.lineTo(x+9.5,y+2);ctx.fill()}
 }
 
 /* ---------- Figuren (Füße bei 0/0, Blick nach rechts) ---------- */
@@ -463,6 +617,7 @@ function player(){
   const p=S.p,y=p.y-S.cam,up=p.vy<0;
   const draw=x=>{
     ctx.save();ctx.translate(x,y);
+    if(S.hurt>0&&Math.sin(S.t*40)>0) ctx.globalAlpha=.3;
     ctx.scale(p.face*(1+p.squash*.18),1-p.squash*.15);
     CHARS[hero][1](up,S.t);
     ctx.restore();
@@ -484,13 +639,20 @@ function render(){
   S.plats.forEach(platform);
   S.items.forEach(i=>banana(i.x,i.y-S.cam));
   S.foes.forEach(wasp);
+  if(S.boss) drawBoss();
   player();
+  for(const q of S.stings) sting(q.x,q.stuck?q.y+6-S.cam:q.y-S.cam,q.stuck?Math.PI/2:q.a,q.sticky);
+  for(const q of S.thrown) sting(q.x,q.y-S.cam,q.a,true);
   for(const q of S.parts){ctx.globalAlpha=Math.min(1,q.life*2);oval(q.x,q.y-S.cam,3,3,q.color)}
   ctx.globalAlpha=1;
   label(meters()+' m',14,32,22,'#fff');
   banana(24,52+0);
   label(String(S.bananas),44,58,16,'#ffd23f');
   label('Stufe '+S.level,14,82,12,'#d8f5d0');
+  if(S.boss) drawBossHud();
+  if(S.msgT>0){ctx.globalAlpha=Math.min(1,S.msgT);label(S.msg,W/2,290,22,'#ffd23f','center');ctx.globalAlpha=1}
+  const t=$('throw');t.hidden=!(mode==='play'&&S.boss&&S.ammo>0);
+  if(!t.hidden&&t.dataset.n!=S.ammo){t.dataset.n=S.ammo;t.textContent=`Stachel werfen (${S.ammo})`}
   if(S.flash>0){ctx.globalAlpha=Math.min(1,S.flash);label('STUFE '+S.level+'!',W/2,200,32,'#ffd23f','center');ctx.globalAlpha=1}
 }
 
