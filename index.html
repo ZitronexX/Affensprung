@@ -55,6 +55,8 @@ li.me{color:var(--banana)}
 #throw{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--banana);color:#2b1c00;font-size:17px;padding:12px 30px;border-radius:99px;touch-action:none;white-space:nowrap}
 #item{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#7fdcff;color:#06283a;font-size:16px;padding:11px 24px;border-radius:99px;touch-action:none;white-space:nowrap}
 #item.up{bottom:68px}
+#throw.round{left:calc(50% + 120px);width:56px;height:56px;padding:0;border-radius:50%;font-size:13px;line-height:1.1;white-space:normal;bottom:14px}
+#jump{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#fff;color:#0d2a40;font-size:17px;padding:12px 40px;border-radius:99px;touch-action:none;white-space:nowrap}
 .menuRow{display:flex;gap:8px;justify-content:center;align-items:stretch;margin-top:10px}
 .menuRow .second{margin-top:0}
 #shopBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 10px;border-radius:16px;font-size:11px}
@@ -62,12 +64,20 @@ li.me{color:var(--banana)}
 #shopBal{font-weight:800;color:var(--banana);margin:4px 0 0}
 .item{display:flex;align-items:center;gap:10px;margin-top:12px;text-align:left}
 .item canvas{width:48px;height:56px;flex:none}
-.item .info{flex:1;min-width:0;white-space:nowrap}
+.item .info{flex:1;min-width:0}
 .item .second{margin:0;padding:8px 12px;font-size:13px;flex:none}
 .item .second:disabled{opacity:.55;cursor:default}
 #chars small{display:block;font-size:11px;color:var(--banana);min-height:13px}
 #chars button.locked canvas{filter:grayscale(1) brightness(.55)}
 #chars button.locked{border-color:#ffffff22}
+#chars button.rare{background:linear-gradient(160deg,#1b4f9a,#3b8cf0)}
+#chars button.legendary{background:linear-gradient(160deg,#a67a00,#ffd23f)}
+.item.rare,.item.legendary{padding:8px 10px;border-radius:12px}
+.item.rare{background:linear-gradient(135deg,#1b4f9a,#3b8cf0)}
+.item.legendary{background:linear-gradient(135deg,#9a7000,#ffd23f 55%,#b8860b);color:#2b1c00}
+.item.legendary .small{color:#4a3400}.item.rare .small{color:#d6e8ff}
+.item.legendary .second{color:#2b1c00;border-color:#2b1c00}.item.rare .second{border-color:#fff}
+#jacketBtn{margin-top:8px}#jacketBtn[aria-pressed="true"]{border-color:var(--banana);background:#4a3a00}
 </style>
 
 <style>html{box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#0d1f17}#game{-webkit-touch-callout:none}</style>
@@ -82,17 +92,19 @@ li.me{color:var(--banana)}
     </div>
     <button id="throw" type="button" hidden>Werfen</button>
     <button id="item" type="button" hidden>Item</button>
+    <button id="jump" type="button" hidden>Springen</button>
     <div id="screen">
       <div class="card" id="main">
         <h1 id="title">Affensprung</h1>
         <p id="text">Klettere so hoch du kannst und sammle Bananen.</p>
-        <p class="small" id="help">PC: Pfeiltasten oder A / D<br>Handy: links oder rechts gedrückt halten<br>Deine Figur springt von selbst.<br>Kokosnuss = Zufalls-Item (E, Shift oder Knopf)<br>Stufe 8: Boss! Werfen: Knopf oder Leertaste</p>
+        <p class="small" id="help">PC: Pfeiltasten oder A / D<br>Handy: links oder rechts gedrückt halten<br>Deine Figur springt von selbst.<br>Kokosnuss = Zufalls-Item (E, Shift oder Knopf)<br>Stufe 8: Boss! Werfen: Knopf oder Leertaste<br>Stufe 15: Yeti! Springen: Leertaste / Knopf, Schneeball: F / Pfeil runter</p>
         <div id="chars" role="group" aria-label="Figur wählen"></div>
         <div id="photoRow" hidden>
           <button id="pick" class="link" type="button">Eigenes Foto wählen</button>
           <button id="unpick" class="link" type="button" hidden>Foto entfernen</button>
           <input id="file" type="file" accept="image/*" hidden>
         </div>
+        <button id="jacketBtn" class="second" type="button" hidden aria-pressed="false"></button>
         <p class="small" id="who" hidden></p>
         <button id="go" type="button">Los geht's</button><br>
         <div class="menuRow" id="menuRow">
@@ -350,16 +362,19 @@ function newGame(){
      plats:[{x:200,y:580,w:140,type:'solid',amp:0}],items:[],foes:[],parts:[],
      lastX:200,lastY:580,lastAmp:0,nextFoe:250};
   Object.assign(S,{boss:null,bossDone:false,stings:[],thrown:[],ammo:0,lives:3,hurt:0,bonus:0,msg:'',msgT:0,
-    men:[],balls:[],minis:[],item:null,roll:null,shield:false,gold:0,jet:0,ice:0,snowK:0,sinceMan:0,snowMsg:false});
+    men:[],balls:[],minis:[],item:null,roll:null,shield:false,gold:0,jet:0,ice:0,snowK:0,sinceMan:0,snowMsg:false,jk:0,
+    yeti:null,yetiDone:false,rolls:[],ysnow:[],psnow:[],icis:[],make:0,snowAmmo:0,zoom:1,jumpBuf:0,camHold:false,holdFloor:0,shake:0});
   if(TEST){S.startY=560+(BOSS_M-30)*10;S.level=1+Math.floor((BOSS_M-30)/150);S.nextFoe=BOSS_M+999}
   if(SNOW){S.startY=560+BOSS_M*10;S.level=1+Math.floor(BOSS_M/150);S.bossDone=true;S.lives=2;S.snowK=1;S.plats[0].snow=true;
     S.msg='SCHNEEGEBIET!|Vorsicht: Rutschig!';S.msgT=3;S.snowMsg=true}
+  if(YT){S.startY=560+(YETI_M-30)*10;S.level=1+Math.floor((YETI_M-30)/150);S.bossDone=true;S.lives=2;S.snowK=1;S.plats[0].snow=true;S.snowMsg=true}
   generate();
 }
 
 function generate(){
-  while(!S.boss&&S.lastY>S.cam-200){
+  while(!S.boss&&!S.yeti&&S.lastY>S.cam-200){
     if(!S.bossDone&&heightAt(S.lastY)>=BOSS_M) break;   // ab hier wartet der Boss
+    if(S.bossDone&&!S.yetiDone&&heightAt(S.lastY)>=YETI_M) break;   // ab hier wartet der Yeti
     const m=heightAt(S.lastY), d=Math.min(1,m/1200);     // 0 = leicht, 1 = schwer
     const extra=1+Math.min(.6,Math.max(0,m-1200)/3000);  // danach noch schneller
     const snow=S.bossDone;                               // nach dem Boss: Schneegebiet
@@ -402,6 +417,8 @@ const BOSS_SHOTS=10;                                    // Stacheln pro Salve (v
 const BOSS_M=1050, BOSS_HP=10, STUCK_TIME=5, FLY=390;   // Boss ab Stufe 8
 const TEST=/[?&]boss/.test(location.search);        // Link mit ?boss: Start kurz vor dem Boss
 const SNOW=/[?&]snow/.test(location.search);        // Link mit ?snow: Start im Schneegebiet
+const YT=/[?&]yeti/.test(location.search);          // Link mit ?yeti: Start kurz vor dem Yeti
+const YETI_M=2100,YETI_HP=12,YZ=.8,AW=W/YZ;         // Yeti ab Stufe 15 (2100 m); Kampffeld 500 breit (Zoom .8)
 const wrapDx=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,W-d)};
 const shotPause=()=>1;                              // jede Sekunde ein Stachel
 
@@ -413,14 +430,17 @@ function startBoss(){
   S.msg='BOSS: RIESENWESPE!';S.msgT=2;beep(110,55,.9,'sawtooth',.09);
 }
 function setState(b,state){b.state=state;b.t=0;b.fromX=b.x;b.fromY=b.y}
-function hurtPlayer(dmg=1){
+function hurtPlayer(dmg=1,why='Erwischt!',snow=false){
   if(S.hurt>0||S.jet>0) return;
+  if(snow&&jacketOn()&&S.jk<=0){                         // Winterjacke wehrt alle 15 s einen Schneeball ab
+    S.jk=15;S.msg='Winterjacke|wehrt ab!';S.msgT=1.2;burst(S.p.x,S.p.y-26,'#ffd23f',18);beep(700,1100,.2,'triangle',.08);return;
+  }
   if(S.shield){                                          // Schild hält einen Treffer aus
     S.shield=false;S.hurt=1.2;S.msg='Schild zerbrochen!';S.msgT=1.2;
     burst(S.p.x,S.p.y-24,'#7fdcff',22);beep(500,200,.3,'triangle',.08);return;
   }
   S.lives=Math.max(0,S.lives-((S.boss||S.bossDone)?dmg:99));S.hurt=1.2;burst(S.p.x,S.p.y-20,'#ff6b6b',16);beep(220,70,.3,'sawtooth',.08);
-  if(S.lives<=0) gameOver('Erwischt!');
+  if(S.lives<=0) gameOver(why);
 }
 function spawnMinis(floor){                              // 2 kleine Wespen: eine von links, eine von rechts
   if(S.minis.filter(f=>!f.dead).length>=4) return;       // nie mehr als 4 gleichzeitig
@@ -524,6 +544,118 @@ function updateBoss(dt,oldFeet){
   updateMinis(dt);
 }
 
+/* ---------- Boss 2: Yeti ab Stufe 15 ---------- */
+function heart(x,y,c,s=1){
+  oval(x-4*s,y,6*s,6*s,c);oval(x+4*s,y,6*s,6*s,c);
+  ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x-9.5*s,y+2*s);ctx.lineTo(x,y+12*s);ctx.lineTo(x+9.5*s,y+2*s);ctx.fill();
+}
+function startYeti(){
+  const floor=S.p.y+40,ceil=floor-712;
+  S.plats=[];S.items=[];S.foes=[];S.men=[];S.balls=[];S.minis=[];
+  S.yeti={floor,ceil,hp:YETI_HP,x:AW+120,state:'enter',t:0,hit:0,arm:0,roll:2,thr:.7,off:0,landed:true,fromX:0,fromY:0};
+  S.icis=[];
+  for(let i=0;i<9;i++) S.icis.push({x:34+i*(AW-68)/8,y:ceil+66,state:'hang',t:1,d:0,vy:0});
+  S.rolls=[];S.ysnow=[];S.psnow=[];S.snowAmmo=0;S.make=0;S.lives=3;S.p.x=Math.min(S.p.x,230);
+  S.msg='BOSS: YETI!|Springen: Leertaste / Knopf';S.msgT=3.2;beep(90,45,1,'sawtooth',.1);
+}
+function throwSnow(){
+  const y=S.yeti,p=S.p;
+  if(mode!=='play'||!y||y.state==='dead'||y.state==='enter'||S.snowAmmo<1) return;
+  S.snowAmmo--;S.psnow.push({x:p.x+18,y:p.y-34,vx:700,d:0});p.squash=.4;beep(400,700,.1,'triangle',.07);
+}
+function hitYeti(){
+  const y=S.yeti;if(!y||y.state==='dead'||y.state==='enter') return;
+  y.hp--;y.hit=.3;burst(y.x-50,y.floor-95,'#ffffff',16);beep(300,90,.2,'square',.08);
+  if(y.hp<=0){
+    setState(y,'dead');S.rolls=[];S.ysnow=[];S.psnow=[];S.icis=[];S.snowAmmo=0;S.make=0;beep(400,40,1.4,'sawtooth',.09);
+  }else if(y.hp%3===0){setState(y,'stomp');y.landed=false;y.off=0}      // nach je 3 Herzen: Aufstampfen
+}
+function startIcicles(){
+  const order=S.icis.map((_,i)=>i).sort(()=>Math.random()-.5);
+  order.forEach((idx,k)=>{const ic=S.icis[idx];ic.state='wait';ic.y=S.yeti.ceil+66;ic.d=.3+k*.5+rnd(0,.2);ic.t=0});   // nacheinander, nicht alle auf einmal
+}
+function updateYeti(dt,grounded){
+  const y=S.yeti,p=S.p,fl=y.floor;
+  y.t+=dt;y.hit=Math.max(0,y.hit-dt);y.arm=Math.max(0,y.arm-dt);
+  if(y.state==='enter'){
+    const k=Math.min(1,y.t/1.8);y.x=lerp(AW+120,AW-80,k);
+    if(k>=1){setState(y,'idle');y.roll=2}
+  }else if(y.state==='idle'||y.state==='stomp'){
+    if(y.state==='stomp'){
+      y.off=y.landed?0:110*Math.sin(Math.PI*Math.min(1,y.t/.8));
+      if(!y.landed&&y.t>=.8){
+        y.landed=true;y.off=0;S.shake=.6;burst(y.x,fl,'#ffffff',26);beep(90,40,.7,'triangle',.14);
+        startIcicles();y.roll=Math.max(y.roll,2.5);
+      }
+      if(y.t>=1.3) setState(y,'idle');
+    }else{
+      y.roll-=dt;
+      if(y.roll<=0){                                       // grosse Schneekugel rollt los
+        y.roll=rnd(4.5,6.5)*(.75+.25*y.hp/YETI_HP);y.arm=.5;
+        S.rolls.push({x:y.x-60,r:rnd(30,42),v:rnd(190,240),a:0});beep(120,70,.5,'sawtooth',.08);
+      }
+      if(p.x>AW/2){                                        // Spieler hat die Haelfte ueberquert: 1 Schneeball pro Sekunde
+        y.thr-=dt;
+        if(y.thr<=0){
+          y.thr=1;y.arm=.35;
+          const sx=y.x-50,sy=fl-125,a=Math.atan2(p.y-28-sy,p.x-sx);
+          S.ysnow.push({x:sx,y:sy,vx:Math.cos(a)*330,vy:Math.sin(a)*330});beep(300,150,.1,'triangle',.05);
+        }
+      }else y.thr=.7;
+    }
+    // Schneekugel bauen: 3 Sekunden am Boden bleiben
+    if(grounded&&S.snowAmmo<3){
+      S.make+=dt;
+      if(S.make>=3){S.make=0;S.snowAmmo++;burst(p.x,p.y-30,'#ffffff',10);beep(600,1000,.15,'square',.06)}
+    }else S.make=0;
+  }else if(y.state==='dead'){
+    if(Math.random()<dt*14) burst(y.x+rnd(-40,40),fl-rnd(20,150),'#ffffff',6);
+    if(y.t>2.2){
+      S.yeti=null;S.yetiDone=true;S.bonus+=1000;S.msg='YETI BESIEGT! +1000';S.msgT=2.5;
+      S.lives=2;S.rolls=[];S.ysnow=[];S.psnow=[];S.icis=[];S.snowAmmo=0;S.make=0;
+      S.plats=[{x:W/2,y:fl,baseY:fl,w:W,type:'arena',amp:0,snow:true}];
+      S.lastY=fl;S.lastAmp=0;p.x=Math.min(p.x,W-20);S.camHold=true;S.holdFloor=fl;
+      beep(500,1400,.5,'square',.07);return;
+    }
+  }
+  S.shake=Math.max(0,S.shake-dt);
+  if(mode!=='play') return;
+
+  for(const b of S.rolls){                                 // Rollkugeln: Beruehrung = sofort tot
+    b.x-=b.v*dt;b.a-=b.v/b.r*dt;
+    if(Math.random()<dt*12) S.parts.push({x:b.x+b.r*.6,y:fl-2,vx:rnd(20,80),vy:rnd(-90,-30),life:.35,color:'#ffffff'});
+    for(const dy of [2,26,50]){
+      if(Math.hypot(p.x-b.x,(p.y-dy)-(fl-b.r))<b.r*.9+5){hurtPlayer(99,'Überrollt!');break}
+    }
+    if(mode!=='play') return;
+    if(b.x<-b.r-10) b.gone=true;
+  }
+  S.rolls=S.rolls.filter(b=>!b.gone);
+  for(const q of S.ysnow){                                 // Schneebaelle des Yetis
+    q.x+=q.vx*dt;q.y+=q.vy*dt;
+    if(Math.hypot(q.x-p.x,q.y-(p.y-28))<24){q.gone=true;burst(q.x,q.y,'#ffffff',10);hurtPlayer(1,'Erwischt!',true);if(mode!=='play') return}
+    if(q.x<-20||q.x>AW+40||q.y>fl+10) q.gone=true;
+  }
+  S.ysnow=S.ysnow.filter(q=>!q.gone);
+  for(const q of S.psnow){                                 // eigene Schneekugeln
+    q.x+=q.vx*dt;q.d+=q.vx*dt;
+    if(y.state!=='dead'&&y.state!=='enter'&&q.x>=y.x-62&&q.y>fl-190&&q.y<fl+6){q.gone=true;hitYeti();if(!S.yeti) break}
+    else if(q.d>=170){q.gone=true;burst(q.x,q.y,'#ffffff',5)}
+  }
+  S.psnow=S.psnow.filter(q=>!q.gone);
+  for(const ic of S.icis){                                 // Eiszapfen
+    if(ic.state==='hang') ic.t+=dt;
+    else if(ic.state==='wait'){ic.d-=dt;if(ic.d<=0){ic.state='warn';ic.t=0}}
+    else if(ic.state==='warn'){ic.t+=dt;if(ic.t>=.7){ic.state='fall';ic.vy=0;beep(1200,800,.1,'triangle',.04)}}
+    else if(ic.state==='fall'){
+      ic.vy+=1500*dt;ic.y+=ic.vy*dt;
+      if(Math.abs(ic.x-p.x)<14&&ic.y>p.y-62&&ic.y-56<p.y){
+        ic.state='gone';ic.t=0;burst(ic.x,ic.y,'#e6f6ff',10);hurtPlayer(1);if(mode!=='play') return;
+      }else if(ic.y>=fl){ic.state='gone';ic.t=0;burst(ic.x,fl,'#e6f6ff',8);beep(900,300,.12,'triangle',.05)}
+    }else if(ic.state==='gone'){ic.t+=dt;if(ic.t>3){ic.state='hang';ic.t=0;ic.y=y.ceil+66}}
+  }
+}
+
 /* ---------- Ton ---------- */
 function beep(f1,f2,dur,type='square',vol=.05){
   if(muted||!audio) return;
@@ -550,6 +682,11 @@ addEventListener('keydown',e=>{
   if(e.repeat) return;
   if(e.code==='KeyP'||e.code==='Escape') togglePause();
   else if((e.code==='Space'||e.code==='Enter') && mode!=='play'){ e.preventDefault(); play(); }
+  else if(mode==='play'&&S.yeti){
+    if(['Space','ArrowUp','KeyW'].includes(e.code)) S.jumpBuf=.12;
+    else if(['ArrowDown','KeyF','ShiftLeft','ShiftRight'].includes(e.code)) throwSnow();
+    else if(e.code==='KeyE') useItem();
+  }
   else if(mode==='play'){
     if(['ArrowDown','KeyE','ShiftLeft','ShiftRight'].includes(e.code)) useItem();
     else if(['Space','ArrowUp','KeyW'].includes(e.code)){ if(S.boss) throwSting(); else useItem(); }
@@ -566,7 +703,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='pl
 function show(title,text,button,help){
   $('title').textContent=title;$('text').textContent=text;$('go').textContent=button;
   $('help').hidden=!help;$('screen').hidden=false;$('pau').hidden=true;
-  $('chars').hidden=mode==='pause';if(mode==='pause')$('photoRow').hidden=true;else drawChoices();
+  $('chars').hidden=mode==='pause';if(mode==='pause'){$('photoRow').hidden=true;$('jacketBtn').hidden=true}else drawChoices();
   $('menuRow').hidden=mode==='pause';
 }
 function play(){
@@ -581,12 +718,12 @@ function togglePause(){
 }
 function gameOver(title='Abgestürzt!'){
   mode='over';
-  const m=meters(),score=m+S.bananas*10+S.bonus,record=!TEST&&!SNOW&&score>best;
+  const m=meters(),score=m+S.bananas*10+S.bonus,record=!TEST&&!SNOW&&!YT&&score>best;
   if(record){best=score;try{localStorage.setItem('affensprung-best',best)}catch(e){}}
-  if(ONLINE&&sess&&!TEST&&!SNOW) queueRun(score,S.bananas);
+  if(ONLINE&&sess&&!TEST&&!SNOW&&!YT) queueRun(score,S.bananas);
   beep(300,60,.6,'sawtooth',.06);
   show(record?'Neuer Rekord!':title,
-    `${m} m geklettert, ${S.bananas} Bananen. Punkte: ${score}. Bestwert: ${best}.${TEST||SNOW?' Test-Modus: zählt nicht als Rekord.':''}`,'Nochmal',false);
+    `${m} m geklettert, ${S.bananas} Bananen. Punkte: ${score}. Bestwert: ${best}.${TEST||SNOW||YT?' Test-Modus: zählt nicht als Rekord.':''}`,'Nochmal',false);
 }
 function drawBoard(){
   let rows;
@@ -630,7 +767,8 @@ $('add').onclick=()=>{
 $('code').onkeydown=e=>{if(e.key==='Enter')$('add').click()};
 $('go').onclick=play;
 $('pau').onclick=togglePause;
-$('throw').onpointerdown=e=>{e.preventDefault();throwSting()};
+$('throw').onpointerdown=e=>{e.preventDefault();if(S.yeti) throwSnow(); else throwSting()};
+$('jump').onpointerdown=e=>{e.preventDefault();S.jumpBuf=.12};
 $('item').onpointerdown=e=>{e.preventDefault();useItem()};
 $('snd').onclick=e=>{muted=!muted;e.target.textContent=muted?'Ton aus':'Ton an';e.target.blur()};
 
@@ -639,7 +777,7 @@ function useItem(){
   if(mode!=='play'||!S.item||S.roll) return;
   const id=S.item;
   if(id==='jet'){
-    if(S.boss){S.msg='Im Bosskampf|geht kein Jetpack!';S.msgT=1.6;return}
+    if(S.boss||S.yeti){S.msg='Im Bosskampf|geht kein Jetpack!';S.msgT=1.6;return}
     if(S.jet>0) return;
     S.jet=JET_DIST;S.msg='JETPACK!';S.msgT=1;beep(200,800,.5,'sawtooth',.07);
   }else if(id==='shield'){
@@ -666,7 +804,7 @@ function throwBall(m){
 /* ---------- Update ---------- */
 function update(dt){
   const p=S.p; S.t+=dt; S.flash=Math.max(0,S.flash-dt); p.squash=Math.max(0,p.squash-dt*5);
-  S.ice=Math.max(0,S.ice-dt);
+  S.ice=Math.max(0,S.ice-dt);S.jk=Math.max(0,S.jk-dt);
   if(S.bossDone) S.snowK=Math.min(1,S.snowK+dt/3);
   if(S.gold>0){
     S.gold-=dt;
@@ -687,9 +825,14 @@ function update(dt){
   if(S.jet>0){
     p.vy=-JET_SPEED;S.jet-=JET_SPEED*dt;
     S.parts.push({x:p.x-p.face*14,y:p.y-8,vx:rnd(-30,30),vy:rnd(150,300),life:.35,color:Math.random()<.5?'#ff9f1c':'#ffe066'});
-    if(S.jet<=0||(!S.bossDone&&meters()>=BOSS_M)) endJet();
+    if(S.jet<=0||(!S.bossDone&&meters()>=BOSS_M)||(S.bossDone&&!S.yetiDone&&meters()>=YETI_M)) endJet();
   }else p.vy+=G*(S.gold>0?GG:1)*dt;
-  p.y+=p.vy*dt; p.x=(p.x+p.vx*dt+W)%W;
+  let grounded=false;
+  p.y+=p.vy*dt;
+  if(S.boss||S.yeti){                                     // Bosskampf: Waende links und rechts
+    const lo=12,hi=S.yeti?(S.yeti.state==='dead'?AW-12:Math.min(AW-12,S.yeti.x-62)):W-12;
+    p.x+=p.vx*dt;if(p.x<lo){p.x=lo;p.vx=Math.max(0,p.vx)}if(p.x>hi){p.x=hi;p.vx=Math.min(0,p.vx)}
+  }else p.x=(p.x+p.vx*dt+W)%W;
 
   for(const q of S.plats){
     const oldY=q.y;
@@ -705,6 +848,12 @@ function update(dt){
       if(q.spring){p.vy=SUPER*(S.gold>0?GV:1);beep(300,1100,.3);burst(p.x,p.y,'#ff6b6b')}
       else{p.vy=jv();beep(260,520,.09,'triangle')}
     }
+  }
+  if(S.yeti){                                             // Yeti-Kampf: Boden, Springen nur per Taste
+    const fl=S.yeti.floor;
+    if(p.y>=fl&&p.vy>=0){if(p.vy>250){p.squash=.8;burst(p.x,fl,'#ffffff',4)}p.y=fl;p.vy=0;grounded=true}
+    S.jumpBuf=Math.max(0,S.jumpBuf-dt);
+    if(grounded&&S.jumpBuf>0){p.vy=jv();S.jumpBuf=0;p.squash=1;grounded=false;beep(260,520,.09,'triangle')}
   }
   for(const it of S.items){
     it.x=it.ref.x; it.y=it.ref.y-26;
@@ -730,13 +879,10 @@ function update(dt){
     const top=m.y-SM_H,vis=m.y-S.cam>10&&m.y-S.cam<H-10,adx=wrapDx(p.x,m.x);
     if(vis&&Math.hypot(adx,p.y-24-(m.y-44))<SM_RANGE){m.t-=dt;if(m.t<=0){m.t=5;throwBall(m)}}      // alle 5 Sekunden ein Schneeball
     if(p.vy>0&&adx<26&&oldFeet<=top+8&&p.y>=top){m.gone=true;p.vy=jv();p.squash=1;burst(m.x,m.y-30,'#ffffff',18);beep(500,150,.15)}
-    else if(adx<20&&p.y>top+8&&p.y-40<m.y){
-      if(S.jet>0){m.gone=true;burst(m.x,m.y-30,'#ffffff',18)}else hurtPlayer(1);
-    }
   }
   for(const b of S.balls){
     b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
-    if(Math.hypot(b.x-p.x,b.y-(p.y-24))<20){b.life=0;burst(b.x,b.y,'#ffffff',10);hurtPlayer(1)}
+    if(Math.hypot(b.x-p.x,b.y-(p.y-24))<20){b.life=0;burst(b.x,b.y,'#ffffff',10);hurtPlayer(1,'Erwischt!',true)}
     if(b.x<-30||b.x>W+30||b.y>S.cam+H+60||b.y<S.cam-80) b.life=0;
   }
   S.balls=S.balls.filter(b=>b.life>0);
@@ -744,21 +890,26 @@ function update(dt){
   S.hurt=Math.max(0,S.hurt-dt);S.msgT=Math.max(0,S.msgT-dt);
   if(S.bossDone&&!S.snowMsg&&S.msgT<=0){S.snowMsg=true;S.msg='SCHNEEGEBIET!|Vorsicht: Rutschig!';S.msgT=3}
   if(S.boss){updateBoss(dt,oldFeet);if(mode!=='play') return}
+  if(S.yeti){updateYeti(dt,grounded);if(mode!=='play') return}
   for(const q of S.parts){q.life-=dt;q.vy+=500*dt;q.x+=q.vx*dt;q.y+=q.vy*dt}
   S.parts=S.parts.filter(q=>q.life>0);
 
   S.minY=Math.min(S.minY,p.y);
+  S.zoom+=((S.yeti?YZ:1)-S.zoom)*Math.min(1,dt*2.5);if(!S.yeti&&Math.abs(S.zoom-1)<.003) S.zoom=1;
   if(S.boss) S.cam+=(S.boss.floor-570-S.cam)*Math.min(1,dt*4);   // Kamera auf die Arena
+  else if(S.yeti) S.cam+=(S.yeti.floor-H*.89/S.zoom-S.cam)*Math.min(1,dt*4);   // Yeti-Feld ist groesser (Zoom)
+  else if(S.camHold){const tg=S.holdFloor-570;S.cam+=(tg-S.cam)*Math.min(1,dt*4);if(S.zoom===1&&Math.abs(S.cam-tg)<1){S.cam=tg;S.camHold=false}}
   else S.cam=Math.min(S.cam,p.y-H*.45);
   const lv=1+Math.floor(meters()/150);
   if(lv>S.level){S.level=lv;S.flash=1.6;beep(500,1000,.25)}
   if(!S.boss&&!S.bossDone&&meters()>=BOSS_M&&p.vy>=0){startBoss();S.flash=0}
+  if(!S.boss&&!S.yeti&&S.bossDone&&!S.yetiDone&&meters()>=YETI_M&&p.vy>=0){startYeti();S.flash=0}
   generate();
   const low=S.cam+H+80;
   S.plats=S.plats.filter(q=>q.y<low);
   S.foes=S.foes.filter(f=>f.y<low);
   S.men=S.men.filter(m=>!m.gone&&m.ref.y<low);
-  if(!S.boss&&p.y-S.cam>H+60) gameOver();
+  if(!S.boss&&!S.yeti&&p.y-S.cam>H/S.zoom+60) gameOver();
 }
 
 /* ---------- Zeichnen ---------- */
@@ -857,8 +1008,9 @@ function platform(q){
   const y=q.y-S.cam,x=q.x-q.w/2;
   if(q.type==='arena'){
     const sn=S.bossDone;
-    ctx.fillStyle=sn?'#7fa3c4':'#6b4a26';ctx.fillRect(0,y,W,Math.max(90,H-y));
-    ctx.fillStyle=sn?'#f6fcff':'#5fc45a';ctx.fillRect(0,y,W,9);
+    const VW=W/S.zoom,VH=H/S.zoom;
+    ctx.fillStyle=sn?'#7fa3c4':'#6b4a26';ctx.fillRect(0,y,VW,Math.max(90,VH-y));
+    ctx.fillStyle=sn?'#f6fcff':'#5fc45a';ctx.fillRect(0,y,VW,9);
     for(let i=0;i<14;i++)oval((i*97)%W,y+24+(i*31)%48,6,4,'#00000030');
     return;
   }
@@ -977,9 +1129,81 @@ function drawBossHud(){
   label('RIESENWESPE',W/2+20,98,12,'#fff','center');
   for(let i=0;i<BOSS_HP;i++){ctx.fillStyle=i<b.hp?'#ff4d3d':'#00000070';ctx.fillRect(112+i*22,104,19,10)}
 }
+
+function yetiBody(y){
+  const fur='#eaf5fb',shade='#c7dff0',face='#8fc7e8',up=y.arm>0||(y.state==='idle'&&y.roll<.6);
+  const bob=y.state==='dead'?0:Math.sin(S.t*3)*2;
+  oval(-24,-22,22,24,fur);oval(26,-22,22,24,fur);                        // Beine
+  oval(-28,-5,26,10,shade);oval(32,-5,26,10,shade);
+  line(shade,22,[-40,-120+bob,-62,-80,-58,-48]);oval(-58,-44,14,14,fur); // hinterer Arm
+  oval(0,-88+bob,62,68,fur);oval(8,-82+bob,38,48,shade);                 // Koerper
+  for(const [a,b] of [[-40,-60],[-20,-40],[30,-40],[48,-70],[-50,-100],[-10,-125]]) line('#ffffff',3,[a,b+bob,a+6,b+12+bob]);
+  if(up){line(fur,24,[44,-124+bob,76,-150,64,-190]);oval(62,-196,16,16,fur)}   // Arm hoch (wirft / rollt)
+  else{line(fur,24,[44,-124+bob,72,-90,62,-52]);oval(62,-46,15,15,fur)}
+  oval(8,-156+bob,40,36,fur);oval(18,-152+bob,28,24,face);               // Kopf
+  ctx.fillStyle='#f3e6c4';
+  for(const hx of [-16,24]){ctx.beginPath();ctx.moveTo(hx-6,-182+bob);ctx.lineTo(hx+6,-182+bob);ctx.lineTo(hx+(hx<0?-6:8),-204+bob);ctx.fill()}   // Hoerner
+  oval(14,-160+bob,6,6,'#fff');oval(32,-160+bob,6,6,'#fff');oval(16,-160+bob,3,3,'#c00');oval(34,-160+bob,3,3,'#c00');
+  line('#2a4a63',3,[6,-172+bob,22,-165+bob]);line('#2a4a63',3,[42,-172+bob,28,-165+bob]);
+  oval(26,-142+bob,16,8,'#3a1020');
+  ctx.fillStyle='#fff';
+  for(const fx of [17,29]){ctx.beginPath();ctx.moveTo(fx,-146+bob);ctx.lineTo(fx+5,-146+bob);ctx.lineTo(fx+2.5,-138+bob);ctx.fill()}
+}
+function drawYeti(){
+  const y=S.yeti,fl=y.floor-S.cam,ce=y.ceil-S.cam,VH=H/S.zoom;
+  ctx.fillStyle='#9fc9e6';ctx.fillRect(-20,ce-100,AW+40,106);            // Decke
+  ctx.fillStyle='#e9f7ff';ctx.fillRect(-20,ce+2,AW+40,8);
+  ctx.fillStyle='#7fa3c4';ctx.fillRect(-20,fl,AW+40,Math.max(120,VH-fl)); // Boden
+  ctx.fillStyle='#f6fcff';ctx.fillRect(-20,fl,AW+40,9);
+  for(let i=0;i<16;i++) oval((i*83)%AW,fl+24+(i*31)%60,6,4,'#00000030');
+  for(const ic of S.icis){                                               // Eiszapfen
+    if(ic.state==='gone') continue;
+    let ty,sh=0;
+    if(ic.state==='hang'){ty=ce+10+56*Math.min(1,ic.t/.5)}
+    else{ty=ic.y-S.cam}
+    if(ic.state==='warn'){
+      sh=Math.sin(S.t*70)*2.5;
+      if(Math.sin(S.t*18)>0){ctx.fillStyle='#ff4d3dcc';ctx.beginPath();ctx.moveTo(ic.x-9,fl-1);ctx.lineTo(ic.x+9,fl-1);ctx.lineTo(ic.x,fl-12);ctx.fill()}
+    }
+    const len=ic.state==='hang'?Math.min(56,ty-(ce+10)):56;
+    ctx.fillStyle=ic.state==='warn'?'#ffd9d2':'#e6f6ff';
+    ctx.beginPath();ctx.moveTo(ic.x+sh-9,ty-len);ctx.lineTo(ic.x+sh+9,ty-len);ctx.lineTo(ic.x+sh,ty);ctx.fill();
+    line('#ffffff',2,[ic.x+sh-3,ty-len+4,ic.x+sh,ty-8]);
+  }
+  const off=y.off||0;                                                    // Yeti
+  ctx.save();ctx.translate(y.x,fl-off);
+  if(y.state==='dead') ctx.rotate(Math.min(1.35,y.t*1.1));
+  ctx.scale(-1,1);
+  if(y.hit>0&&Math.sin(S.t*60)>0) ctx.globalAlpha=.4;
+  yetiBody(y);
+  ctx.restore();
+}
+function drawYetiFront(){
+  const y=S.yeti,p=S.p;
+  for(const b of S.rolls){                                               // grosse Rollkugeln
+    ctx.save();ctx.translate(b.x,y.floor-b.r-S.cam);ctx.rotate(b.a);
+    oval(0,0,b.r,b.r,'#f4fbff');
+    ctx.strokeStyle='#b4d6ea';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,b.r-2,0,6.2832);ctx.stroke();
+    oval(b.r*.35,-b.r*.3,b.r*.22,b.r*.18,'#cfe6f4');oval(-b.r*.4,b.r*.2,b.r*.26,b.r*.2,'#cfe6f4');oval(-b.r*.1,-b.r*.55,b.r*.15,b.r*.12,'#dcecf6');
+    ctx.restore();
+  }
+  for(const q of S.ysnow){oval(q.x,q.y-S.cam,9,9,'#ffffff');oval(q.x-2,q.y-S.cam-2,3,3,'#cfe8f7')}
+  for(const q of S.psnow){oval(q.x,q.y-S.cam,11,11,'#7fdcff88');oval(q.x,q.y-S.cam,8,8,'#ffffff')}
+  if(S.make>0){                                                          // Fortschritt: Schneekugel bauen
+    const cx=p.x,cy=p.y-S.cam-84;
+    ctx.lineWidth=4;ctx.lineCap='round';
+    ctx.strokeStyle='#00000055';ctx.beginPath();ctx.arc(cx,cy,11,0,6.2832);ctx.stroke();
+    ctx.strokeStyle='#7fdcff';ctx.beginPath();ctx.arc(cx,cy,11,-Math.PI/2,-Math.PI/2+6.2832*S.make/3);ctx.stroke();
+    oval(cx,cy,4,4,'#ffffff');
+  }
+}
+function drawYetiHud(){
+  const y=S.yeti;
+  label('YETI',W/2+20,98,12,'#fff','center');
+  for(let i=0;i<YETI_HP;i++) heart(114+i*17,106,i<y.hp?'#7fdcff':'#00000070',.55);
+}
 function drawHearts(){
-  for(let i=0;i<(S.bossDone?2:3);i++){const x=22+i*24,y=104,c=i<S.lives?'#ff4d6d':'#00000070';
-    oval(x-4,y,6,6,c);oval(x+4,y,6,6,c);ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x-9.5,y+2);ctx.lineTo(x,y+12);ctx.lineTo(x+9.5,y+2);ctx.fill()}
+  for(let i=0;i<((S.bossDone&&!S.yeti)?2:3);i++){const x=22+i*24,y=104,c=i<S.lives?'#ff4d6d':'#00000070';heart(x,y,c)}
 }
 
 /* ---------- Figuren (Füße bei 0/0, Blick nach rechts) ---------- */
@@ -1059,7 +1283,7 @@ function player(){
     ctx.scale(p.face*(1+p.squash*.18),1-p.squash*.15);
     if(S.gold>0) oval(0,-24,26,34,'#ffd23f55');
     if(S.jet>0) jetGfx();
-    CHARS[hero][1](up,S.t);
+    drawHero(hero,up,S.t);
     if(S.shield){
       const a=ctx.globalAlpha;ctx.globalAlpha=a*(.35+.1*Math.sin(S.t*6));oval(0,-26,30,40,'#7fdcff');ctx.globalAlpha=a;
       ctx.strokeStyle='#d6f6ff';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,-26,30,40,0,0,6.2832);ctx.stroke();
@@ -1067,8 +1291,10 @@ function player(){
     ctx.restore();
   };
   draw(p.x);
-  if(p.x<40)draw(p.x+W);
-  if(p.x>W-40)draw(p.x-W);
+  if(!S.boss&&!S.yeti){
+    if(p.x<40)draw(p.x+W);
+    if(p.x>W-40)draw(p.x-W);
+  }
 }
 
 function label(text,x,y,size,color,align='left'){
@@ -1080,18 +1306,23 @@ function label(text,x,y,size,color,align='left'){
 function render(){
   background();
   if(!S) return;
+  ctx.save();ctx.scale(S.zoom,S.zoom);
+  if(S.shake>0) ctx.translate(rnd(-1,1)*S.shake*8,rnd(-1,1)*S.shake*8);
   S.plats.forEach(platform);
   S.items.forEach(i=>i.k==='coco'?coconut(i.x,i.y-S.cam):banana(i.x,i.y-S.cam));
   S.foes.forEach(wasp);
   S.minis.forEach(wasp);
   S.men.forEach(snowman);
   if(S.boss) drawBoss();
+  if(S.yeti) drawYeti();
   player();
+  if(S.yeti) drawYetiFront();
   for(const q of S.stings) sting(q.x,q.stuck?q.y+6-S.cam:q.y-S.cam,q.stuck?Math.PI/2:q.a,q.sticky);
   for(const q of S.thrown) sting(q.x,q.y-S.cam,q.a,true);
   for(const q of S.balls){oval(q.x,q.y-S.cam,8,8,'#ffffff');oval(q.x-2,q.y-S.cam-2,3,3,'#cfe8f7')}
   for(const q of S.parts){ctx.globalAlpha=Math.min(1,q.life*2);oval(q.x,q.y-S.cam,3,3,q.color)}
   ctx.globalAlpha=1;
+  ctx.restore();
   label(meters()+' m',14,32,22,'#fff');
   banana(24,52+0);
   label(String(S.bananas),44,58,16,'#ffd23f');
@@ -1103,41 +1334,66 @@ function render(){
   if(S.shield) chip('Schild aktiv','#8fd8ff');
   if(S.gold>0) chip('Goldene Banane '+Math.ceil(S.gold)+'s','#ffd23f');
   if(S.jet>0) chip('Jetpack!','#ffb347');
+  if(jacketOn()) chip(S.jk>0?'Winterjacke: '+Math.ceil(S.jk)+' s':'Winterjacke bereit','#ffd23f');
+  if(S.yeti){chip('Schneekugeln: '+S.snowAmmo+'/3','#bfe9ff');if(S.snowAmmo===0&&S.make===0&&S.yeti.state==='idle') chip('3 s am Boden bleiben = Schneekugel','#e8f7ff')}
   if(S.boss) drawBossHud();
+  if(S.yeti) drawYetiHud();
   if(S.msgT>0){ctx.globalAlpha=Math.min(1,S.msgT);S.msg.split('|').forEach((s,i)=>label(s,W/2,290+i*28,22,'#ffd23f','center'));ctx.globalAlpha=1}
-  const t=$('throw');t.hidden=!(mode==='play'&&S.boss&&S.ammo>0);
-  if(!t.hidden&&t.dataset.n!=S.ammo){t.dataset.n=S.ammo;t.textContent=`Stachel werfen (${S.ammo})`}
+  const yj=mode==='play'&&!!S.yeti&&S.yeti.state!=='dead',jb=$('jump');jb.hidden=!yj;
+  const t=$('throw');t.hidden=!(mode==='play'&&((S.boss&&S.ammo>0)||(yj&&S.snowAmmo>0)));
+  const tt=yj?`Wurf ${S.snowAmmo}`:`Stachel werfen (${S.ammo})`;
+  if(!t.hidden&&t.textContent!==tt) t.textContent=tt;
+  t.classList.toggle('round',yj);
   const ib=$('item'),showItem=mode==='play'&&!!S.item&&!S.roll;
   ib.hidden=!showItem;
-  if(showItem){ib.classList.toggle('up',!t.hidden);const txt=ITEMS[S.item]+' nutzen';if(ib.textContent!==txt)ib.textContent=txt}
+  if(showItem){ib.style.bottom=(14+54*(yj?1:(t.hidden?0:1)))+'px';const txt=ITEMS[S.item]+' nutzen';if(ib.textContent!==txt)ib.textContent=txt}
   if(S.flash>0){ctx.globalAlpha=Math.min(1,S.flash);label('STUFE '+S.level+'!',W/2,200,32,'#ffd23f','center');ctx.globalAlpha=1}
 }
 
 /* ---------- Shop: Figuren freischalten ---------- */
 const FREE=['affe','pferd','frosch'];                    // alle anderen Figuren muessen gekauft werden
-const SHOP=[{id:'troll',name:'Troll',price:100}];          // weitere Waren hier ergaenzen (Preis auch im SQL eintragen)
+const JACKET='winterjacke',JT=/[?&]jacket/.test(location.search);   // ?jacket: Jacke zum Testen anziehen
+const SHOP=[                                             // weitere Waren hier ergaenzen (Preis auch im SQL eintragen)
+  {id:'troll',name:'Troll',price:250,rarity:'rare',kind:'skin'},
+  {id:JACKET,name:'Winterjacke',price:1000,rarity:'legendary',kind:'gear',desc:'Wehrt alle 15 s einen Schneeball ab'}];
+const RARITY={rare:'Selten',legendary:'Legendär'};
+let jacketEq=!!load('affensprung-jacket',false);
 const owned=id=>!!(me&&Array.isArray(me.unlocked)&&me.unlocked.includes(id));
 const canUse=id=>!ONLINE||FREE.includes(id)||owned(id)||(!!sess&&!me&&id===hero);   // eingeloggt, aber noch nicht geladen: Auswahl behalten
+const jacketOn=()=>JT||(owned(JACKET)&&jacketEq);
 const balance=()=>me?Math.max(0,me.bananas-(me.spent||0)):0;
 function fixHero(){if(!canUse(hero)){hero='affe';save('affensprung-char',hero)}}
-function drawCharOn(c,id){
+function jacketGfx(){
+  oval(0,-19,16.5,13,'#2f6fd0');oval(-2,-14,12,7,'#2559ad');
+  oval(-14,-24,5,5,'#2f6fd0');oval(14,-24,5,5,'#2f6fd0');
+  line('#1c4a96',1.5,[-13,-21,13,-21]);line('#1c4a96',1.5,[-14,-15,14,-15]);
+  line('#ffd23f',1.6,[2,-28,2,-8]);
+  oval(0,-29,10.5,4.5,'#f6fcff');oval(-5,-29,3,3,'#e2f1fa');oval(5,-29,3,3,'#e2f1fa');
+}
+function drawHero(id,up,t){CHARS[id][1](up,t);if(jacketOn()) jacketGfx()}
+function drawCharOn(c,id,wear){
   const main=ctx;ctx=c.getContext('2d');
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);
-  ctx.setTransform(1.5,0,0,1.5,48,109);CHARS[id][1](true,0);ctx=main;
+  ctx.setTransform(1.5,0,0,1.5,48,109);
+  if(id===JACKET){ctx.scale(1.6,1.6);ctx.translate(0,-3);jacketGfx()}
+  else if(wear) drawHero(id,true,0); else CHARS[id][1](true,0);
+  ctx=main;
 }
 function drawChoices(){
   for(const b of $('chars').children){
     const id=b.dataset.id,ok=canUse(id);
-    drawCharOn(b.firstChild,id);
+    drawCharOn(b.firstChild,id,true);
     b.classList.toggle('locked',!ok);
     b.lastChild.textContent=ok?'':((SHOP.find(x=>x.id===id)||{}).price||'?')+' Bananen';
     b.setAttribute('aria-pressed',ok&&id===hero);
   }
   $('photoRow').hidden=hero!=='troll';$('unpick').hidden=!photo;
+  const jb=$('jacketBtn');jb.hidden=!owned(JACKET);jb.textContent='Winterjacke: '+(jacketEq?'an':'aus');jb.setAttribute('aria-pressed',jacketEq);
 }
 for(const [id,[name]] of Object.entries(CHARS)){
   const b=document.createElement('button'),c=document.createElement('canvas'),tag=document.createElement('small');
   b.type='button';b.dataset.id=id;c.width=96;c.height=112;b.append(c,name,tag);
+  const sh=SHOP.find(x=>x.id===id);if(sh&&sh.rarity) b.classList.add(sh.rarity);
   b.onclick=()=>{
     if(!canUse(id)){shopOpen(true);b.blur();return}      // gesperrt: zum Marktstand
     hero=id;save('affensprung-char',id);drawChoices();b.blur();
@@ -1157,9 +1413,10 @@ function drawShop(){
   $('shopList').replaceChildren(...SHOP.map(it=>{
     const row=document.createElement('div'),cv=document.createElement('canvas'),info=document.createElement('div'),
       n=document.createElement('strong'),pr=document.createElement('span'),btn=document.createElement('button');
-    row.className='item';cv.width=96;cv.height=112;drawCharOn(cv,it.id);
-    info.className='info';n.textContent=it.name+'-Skin';pr.className='small';pr.textContent=it.price+' Bananen';
+    row.className='item '+(it.rarity||'');cv.width=96;cv.height=112;drawCharOn(cv,it.id);
+    info.className='info';n.textContent=it.kind==='gear'?it.name:it.name+'-Skin';pr.className='small';pr.textContent=it.price+' Bananen · '+RARITY[it.rarity];
     info.append(n,document.createElement('br'),pr);
+    if(it.desc){const d=document.createElement('div');d.className='small';d.textContent=it.desc;info.append(d)}
     btn.type='button';btn.className='second';
     const own=owned(it.id),bal=balance();
     btn.disabled=guest||off||own||bal<it.price;
@@ -1181,13 +1438,14 @@ async function buy(it){
   try{
     await flushPending();                                // erst alle gesammelten Bananen senden
     me=await rpc('buy_item',{p_item:it.id});
-    hero=it.id;save('affensprung-char',hero);
-    $('smsg').textContent=it.name+' ist freigeschaltet und ausgewählt!';
+    if(it.kind==='gear'){jacketEq=true;save('affensprung-jacket',true)}else{hero=it.id;save('affensprung-char',hero)}
+    $('smsg').textContent=it.name+(it.kind==='gear'?' ist freigeschaltet und angezogen!':' ist freigeschaltet und ausgewählt!');
     beep(500,1400,.3,'square',.07);
     uiAccount();
   }catch(e){$('smsg').textContent=shopError(e)}
   drawShop();drawChoices();
 }
+$('jacketBtn').onclick=e=>{jacketEq=!jacketEq;save('affensprung-jacket',jacketEq);drawChoices();e.target.blur()};
 $('shopBtn').onclick=()=>shopOpen(true);
 $('shopBack').onclick=()=>shopOpen(false);
 $('toAcct').onclick=()=>{shopOpen(false);boardOpen(true)};
