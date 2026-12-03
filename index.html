@@ -1843,22 +1843,24 @@ async function ensureName(){
   }catch(e){return}
   showNameDialog();
 }
-function showNameDialog(){
-  const nodes=[$$('h2',null,'Dein Affendorf'),$$('p','small','Gib deinem Dorf einen Namen. So sehen dich andere Spieler in der Liste.')];
-  const inp=$$('input','vin');inp.maxLength=14;inp.placeholder='z. B. Zitrone';nodes.push(inp);
+function showNameDialog(rename){
+  const nodes=[$$('h2',null,rename?'Dorfname ändern':'Dein Affendorf'),$$('p','small',rename?'Wähle einen neuen Namen für dein Dorf.':'Gib deinem Dorf einen Namen. So sehen dich andere Spieler in der Liste.')];
+  const inp=$$('input','vin');inp.maxLength=14;inp.placeholder='z. B. Zitrone';if(rename)inp.value=V.name||'';nodes.push(inp);
   const err=$$('p','small','');err.style.color='#ff9b8a';nodes.push(err);
-  const ok=$$('button','second','Dorf gründen');
+  const ok=$$('button','second',rename?'Namen ändern':'Dorf gründen');
   ok.onclick=async()=>{
     const nm=inp.value.trim().replace(/\s+/g,' ');
     if(!NAME_RE.test(nm)){err.textContent='2 bis 14 Zeichen: Buchstaben, Zahlen, Leerzeichen, Punkt oder Bindestrich.';return}
+    if(rename&&nm===V.name){hidePanel();return}
     ok.disabled=true;err.textContent='';
     try{
-      await rpc('village_save',{p_name:nm,p_th:th(),p_bld:V.bld.filter(b=>b.lvl>0).map(b=>({t:b.type,x:b.x,y:b.y,l:b.lvl})),p_ban:Math.floor(V.ban),p_saft:Math.floor(V.saft)});
-      V.name=nm;V.uid=sess.uid;saveV();refreshTop();hidePanel();toast('Willkommen in '+nm+'!');nutsPull();
+      if(rename)await rpc('village_rename',{p_name:nm});
+      else await rpc('village_save',{p_name:nm,p_th:th(),p_bld:V.bld.filter(b=>b.lvl>0).map(b=>({t:b.type,x:b.x,y:b.y,l:b.lvl})),p_ban:Math.floor(V.ban),p_saft:Math.floor(V.saft)});
+      V.name=nm;V.uid=sess.uid;saveV();refreshTop();hidePanel();toast(rename?'Dein Dorf heißt jetzt '+nm+'.':'Willkommen in '+nm+'!');nutsPull();
     }catch(e){err.textContent=/23505|duplicate/i.test((e.code||'')+' '+e.message)?'Dieser Name ist schon vergeben.':(e instanceof TypeError?'Keine Verbindung.':'Das hat nicht geklappt: '+e.message);ok.disabled=false}
   };
   nodes.push(ok);
-  const bk=$$('button','second','Zurück zum Menü');bk.onclick=()=>VIL.close();nodes.push(bk);
+  const bk=$$('button','second',rename?'Abbrechen':'Zurück zum Menü');bk.onclick=()=>rename?hidePanel():VIL.close();nodes.push(bk);
   showPanel('name',nodes);
 }
 async function showPlayers(){
@@ -2837,6 +2839,7 @@ function showInfo(b){
     }
   }
   if(s.rate&&storedOf(b)>=1){const cb=$$('button','second','Einsammeln');cb.onclick=()=>{collect(b);refreshTop();showInfo(b)};bt.append(cb)}
+  if(b.type==='rathaus'){const nb=$$('button','second',V.name?'✏ Namen ändern':'✏ Namen vergeben');nb.onclick=()=>{if(!ONLINE||!sess){toast('Melde dich im Hauptmenü an, um deinem Dorf einen Namen zu geben.');return}showNameDialog(!!V.name)};bt.append(nb)}
   if(b.type!=='rathaus'){
     const mv=$$('button','second','Verschieben');mv.onclick=()=>{ghost={type:b.type,x:b.x,y:b.y,mode:'move',b};hidePanel();updEdit()};bt.append(mv);
     if(s.wall){const row=wallRow(b);if(row.length>1){const mr=$$('button','second','Ganze Reihe verschieben ('+row.length+')');mr.onclick=()=>{ghost={type:b.type,x:b.x,y:b.y,mode:'move',b,group:row};hidePanel();updEdit()};bt.append(mr)}}
